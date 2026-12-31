@@ -30,6 +30,6 @@ python3 tests/test_mdp.py
 ## Files
 
 - `robot_battery_mdp.py`: model, first Bellman update, value iteration and policy extraction
-- `report/Robot_Battery_Report.docx`: written report
+- `report/`: written report, as PDF and Word
 - `docs/`: the interactive website
 - `tests/`: checks against the exact solution and the website code
