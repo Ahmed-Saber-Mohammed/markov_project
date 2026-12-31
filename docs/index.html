@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work or recharge? A robot battery MDP</title>
+<meta name="description" content="Run a wind-up robot, then see how value iteration finds the best battery policy.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='4' y='6' width='24' height='20' rx='4' fill='%23D8402B'/><circle cx='12' cy='15' r='4' fill='%23fff'/><circle cx='20' cy='15' r='4' fill='%23fff'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="rays" aria-hidden="true"></div>
+  <div class="hero-in">
+    <div class="pitch">
+      <h1>Work or recharge?</h1>
+      <p>You run this wind-up robot. Work earns 4 points but drains the battery. If it runs flat, you lose 10 and the shift is over.</p>
+      <div class="actions" id="actions">
+        <button class="act work" id="bWork"><b>Work</b><span id="oWork"></span></button>
+        <button class="act charge" id="bCharge"><b>Recharge</b><span id="oCharge"></span></button>
+      </div>
+      <div class="minor">
+        <button class="plain" id="bAuto">Let the best policy play</button>
+        <button class="plain" id="bNew">New shift</button>
+      </div>
+    </div>
+
+    <svg id="robot" class="High" viewBox="0 0 360 430" role="img" aria-label="Wind-up tin robot">
+      <ellipse class="shadow" cx="180" cy="412" rx="120" ry="12"/>
+      <g class="whole">
+        <g class="key"><rect x="288" y="243" width="26" height="12" fill="#1D2B4F"/>
+          <g class="turn"><path d="M312 249c0-30 34-34 34-14 0 9-14 14-14 14s14 5 14 14c0 20-34 16-34-14z" fill="#E9AE2B" stroke="#1D2B4F" stroke-width="6"/></g></g>
+        <g class="legs"><rect x="112" y="330" width="46" height="56" fill="#8FA6B5"/><rect x="202" y="330" width="46" height="56" fill="#8FA6B5"/>
+          <path d="M98 408v-14q0-20 20-20h34q14 0 14 14v20zM194 408v-20q0-14 14-14h34q20 0 20 20v14z" fill="#3D5AA8"/></g>
+        <g class="arm l"><rect x="38" y="196" width="34" height="104" rx="17" fill="#8FA6B5"/><path d="M34 300a21 21 0 1 1 42 0l-10 20-4-16h-14l-4 16z" fill="#E9AE2B"/></g>
+        <g class="arm r"><rect x="288" y="196" width="34" height="50" rx="17" fill="#8FA6B5"/></g>
+        <rect x="68" y="176" width="224" height="164" rx="16" fill="#D8402B"/>
+        <path d="M68 316h224v8a16 16 0 0 1-16 16H84a16 16 0 0 1-16-16z" fill="#A92C1C"/>
+        <g fill="#FFD9A0"><circle cx="84" cy="192" r="4"/><circle cx="276" cy="192" r="4"/><circle cx="84" cy="302" r="4"/><circle cx="276" cy="302" r="4"/></g>
+        <rect x="106" y="206" width="138" height="78" rx="10" fill="#FCFDFB"/><rect x="246" y="230" width="10" height="30" rx="4" fill="#FCFDFB"/>
+        <g class="cells"><rect x="116" y="216" width="34" height="58" rx="4"/><rect x="158" y="216" width="34" height="58" rx="4"/><rect x="200" y="216" width="34" height="58" rx="4"/></g>
+        <g class="head"><rect x="156" y="158" width="48" height="24" fill="#8FA6B5"/>
+          <path d="M180 58V30" stroke="#1D2B4F" stroke-width="7"/><circle class="bulb" cx="180" cy="24" r="12"/>
+          <rect x="94" y="56" width="172" height="108" rx="20" fill="#D8402B"/><rect x="80" y="92" width="16" height="36" rx="5" fill="#E9AE2B"/><rect x="264" y="92" width="16" height="36" rx="5" fill="#E9AE2B"/>
+          <circle cx="142" cy="98" r="25" fill="#FCFDFB"/><circle cx="218" cy="98" r="25" fill="#FCFDFB"/>
+          <g class="pupils" fill="#1D2B4F"><circle cx="142" cy="98" r="11"/><circle cx="218" cy="98" r="11"/></g>
+          <g class="lids" fill="#A92C1C"><path d="M116 98a26 26 0 0 1 52 0zM192 98a26 26 0 0 1 52 0z"/></g>
+          <g class="dead" stroke="#1D2B4F" stroke-width="7" stroke-linecap="round"><path d="M133 89l18 18M151 89l-18 18M209 89l18 18M227 89l-18 18"/></g>
+          <rect x="136" y="134" width="88" height="18" rx="4" fill="#1D2B4F"/><path d="M154 134v18M172 134v18M190 134v18M208 134v18" stroke="#8FA6B5" stroke-width="4"/></g>
+      </g>
+    </svg>
+
+    <div class="board">
+      <dl>
+        <div><dt>Battery</dt><dd id="gState">High</dd></div>
+        <div><dt>Step</dt><dd id="gStep">0</dd></div>
+        <div class="big"><dt>Discounted score</dt><dd id="gScore">0.00</dd></div>
+      </dl>
+      <p id="gMsg" aria-live="polite">Pick an action to start.</p>
+      <ol id="tape" aria-label="Last steps"></ol>
+      <p class="note">Each step counts 0.9 times as much as the one before. Played perfectly, a shift averages about <b>24.7</b>.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="model">
+  <h2>What the robot faces</h2>
+  <p class="lead">Three battery states and two actions. The robot cannot choose where it lands, only which set of odds it takes. Empty is terminal and worth zero.</p>
+  <div class="two">
+    <div class="card">
+      <div class="seg" role="group" aria-label="Action shown in diagram"><button data-a="Work" aria-pressed="true">Work</button><button data-a="Recharge" aria-pressed="false">Recharge</button></div>
+      <svg id="diagram" viewBox="0 0 640 250" role="img" aria-label="State transition diagram"></svg>
+      <p class="note">Arrow labels show probability, then reward.</p>
+    </div>
+    <div class="scroll"><table id="modelTable"><thead><tr><th>State</th><th>Action</th><th>Next</th><th class="n">T</th><th class="n">R</th><th class="n">Total T</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</section>
+
+<section id="first">
+  <h2>The first update, by hand</h2>
+  <p class="lead">Every value starts at zero, so the first update only sees immediate rewards.</p>
+  <p class="eq">V<sub>k+1</sub>(s) = max<sub>a</sub> Σ<sub>s′</sub> T(s,a,s′) [ R(s,a,s′) + γ V<sub>k</sub>(s′) ]</p>
+  <div class="two">
+    <div class="card calc"><h3><i class="sw high"></i>High</h3>
+      <p><b>Work</b> 0.6[4 + 0.9(0)] + 0.4[4 + 0.9(0)] = 2.4 + 1.6 = <strong>4</strong></p>
+      <p><b>Recharge</b> 1.0[−1 + 0.9(0)] = <strong>−1</strong></p>
+      <p class="res">V₁(High) = max(4, −1) = 4</p></div>
+    <div class="card calc"><h3><i class="sw low"></i>Low</h3>
+      <p><b>Work</b> 0.3[4 + 0.9(0)] + 0.7[−10 + 0.9(0)] = 1.2 − 7 = <strong>−5.8</strong></p>
+      <p><b>Recharge</b> 0.8[−1 + 0.9(0)] + 0.2[−1 + 0.9(0)] = <strong>−1</strong></p>
+      <p class="res">V₁(Low) = max(−5.8, −1) = −1</p></div>
+  </div>
+</section>
+
+<section id="iterate">
+  <h2>Repeat until it settles</h2>
+  <p class="lead">Each round feeds the last round’s values back in. It stops once no value moves by 0.0001 or more.</p>
+  <div class="card">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Discount factor"><button data-g="0.9" aria-pressed="true">γ = 0.9</button><button data-g="0.5" aria-pressed="false">γ = 0.5</button></div>
+      <button class="plain" id="bPlay">Play</button>
+      <label class="grow">Iteration <output id="kOut"></output><input type="range" id="k" min="0"></label>
+    </div>
+    <svg id="chart" viewBox="0 0 900 360" role="img" aria-label="Line chart of state values by iteration"></svg>
+    <div class="read"><span><i class="sw high"></i>V(High) <b id="rH"></b></span><span><i class="sw low"></i>V(Low) <b id="rL"></b></span><span>Largest change <b id="rD"></b></span></div>
+    <details><summary>Show every iteration as a table</summary><div class="scroll tall"><table id="iterTable"><thead><tr><th class="n">k</th><th class="n">V(High)</th><th class="n">V(Low)</th><th class="n">Change</th></tr></thead><tbody></tbody></table></div></details>
+  </div>
+</section>
+
+<section id="results">
+  <h2>The answer: work on high, recharge on low</h2>
+  <div class="scroll"><table id="resTable"><thead><tr><th>Discount</th><th class="n">V(High)</th><th class="n">V(Low)</th><th class="n">Iterations</th><th>In High</th><th>In Low</th></tr></thead><tbody></tbody></table></div>
+  <div class="prose">
+    <p><b>The values change.</b> With γ = 0.5 a reward five steps away keeps about 3% of its worth, against 59% with γ = 0.9. High falls from about 24.7 to 6.2.</p>
+    <p><b>The policy does not.</b> Working on a low battery costs 5.8 points on average straight away. Recharging costs 1 and usually leads back to High, so it wins with either discount.</p>
+  </div>
+  <div class="card test">
+    <div><h3>Test it on simulated shifts</h3><p>Simulate 2,000 robots per strategy, all starting in High with γ&nbsp;=&nbsp;0.9.</p><button class="act charge small" id="bSim"><b>Send out the robots</b></button></div>
+    <div class="scroll"><table><thead><tr><th>Strategy</th><th class="n">Theory</th><th class="n">Simulated average</th></tr></thead><tbody><tr><td>Best policy</td><td class="n">24.75</td><td class="n" id="s1">not run</td></tr><tr><td>Always work</td><td class="n">2.48</td><td class="n" id="s2">not run</td></tr></tbody></table></div>
+  </div>
+</section>
+
+<section id="map">
+  <h2>What would change its mind?</h2>
+  <p class="lead">This goes beyond the assignment. Make the penalty for running flat milder, or the robot less patient, and working on a low battery starts to pay. Pick a square or move the sliders.</p>
+  <div class="card mapcard">
+    <svg id="pmap" viewBox="0 0 700 380" role="img" aria-label="Best action in Low, by discount factor and penalty"></svg>
+    <div class="side">
+      <label>Discount γ <output id="gO"></output><input type="range" id="mg" min="0" max="0.95" step="0.05" value="0.9"></label>
+      <label>Reward for running flat <output id="pO"></output><input type="range" id="mp" min="-10" max="0" step="1" value="-10"></label>
+      <p id="mapMsg" aria-live="polite"></p>
+      <div class="legend"><span><i class="sw work"></i>Work in Low</span><span><i class="sw charge"></i>Recharge in Low</span></div>
+    </div>
+  </div>
+</section>
+</main>
+<footer>
+  <p>Artificial Intelligence coursework, Option B: robot battery management.</p>
+  <p><a href="https://github.com/Ahmed-Saber-Mohammed/markov_project">Code and report on GitHub</a></p>
+</footer>
+<script src="mdp.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
